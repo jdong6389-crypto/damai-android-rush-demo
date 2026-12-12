@@ -58,7 +58,9 @@
     .check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--teal); }
     .check label { margin: 0; font-weight: 600; line-height: 1.45; }
     .check small { display: block; color: var(--muted); font-weight: 400; }
-    .delay-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .delay-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    #delayInput { width: 105px; }
+    .schedule { color: var(--teal-dark); font-variant-numeric: tabular-nums; }
     .delay-option { min-width: 92px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
     .delay-option.active { border-color: var(--teal); background: var(--teal-wash); color: var(--teal-dark); font-weight: 700; }
     .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
@@ -106,7 +108,7 @@
       <div>
         <p class="eyebrow">Damai Android Rush Demo</p>
         <h1>大麦抢票控制台</h1>
-        <p class="subtitle">在这里填写本次开售的少量信息，保存到本机后启动已有脚本。启动前，请先让手机解锁并停在大麦目标演出详情页。</p>
+        <p class="subtitle">解锁手机，登录大麦并停在目标演出详情页。先演练，核对场次、票档、数量和观演人，再决定是否启动正式任务。</p>
       </div>
       <div class="live-chip"><span id="liveDot" class="live-dot"></span><span id="liveText">正在检查本机</span></div>
     </header>
@@ -116,32 +118,34 @@
         <div class="panel-head"><h2>运行设置</h2><p>真实配置只保存在当前电脑</p></div>
         <div class="panel-body">
           <div class="mode-tabs">
-            <button class="mode-tab active" data-mode="preselected" type="button"><strong>预约连点型</strong><span>场次和票档已在大麦预约中锁定，开售后直接连点。</span></button>
-            <button class="mode-tab" data-mode="extra" type="button"><strong>额外选择型</strong><span>开售后还要从页面卡片中选择场次和票档。</span></button>
+            <button class="mode-tab active" data-mode="preselected" type="button"><strong>预约连点型</strong><span>沿用 App 预选的场次和票档。预约不保留库存，失效后不会自动换档。</span></button>
+            <button class="mode-tab" data-mode="extra" type="button"><strong>额外选择型</strong><span>开售后还需选票。按页面位置点选，请先核对卡片顺序。</span></button>
           </div>
 
           <div class="field-grid">
             <div class="field full">
-              <label for="sellStart">开售时间 <span class="hint">按北京时间填写。脚本会在这个时刻触发，留空可立即演练。</span></label>
+              <label for="sellStart">开售时间（北京时间）<span class="hint">以电脑时钟为准，请先同步系统时间。留空立即演练，正式任务必须填未来时间。</span></label>
               <input id="sellStart" type="datetime-local" step="1">
             </div>
             <div id="indexFields" class="field-grid full hidden">
               <div class="field">
-                <label for="sessionIndex">场次顺序 <span class="hint">按页面横向从左到右数，第一项填 1。</span></label>
+                <label for="sessionIndex">场次顺序 <span class="hint">从左到右数，第一项填 1。没有场次选择时清空。</span></label>
                 <input id="sessionIndex" type="number" min="1" step="1" value="1">
               </div>
               <div class="field">
-                <label for="priceIndex">票档顺序 <span class="hint">按页面横向从左到右数，第一项填 1。</span></label>
+                <label for="priceIndex">票档顺序 <span class="hint">从 1 开始，缺货卡片也计入顺序。请勿填写金额。</span></label>
                 <input id="priceIndex" type="number" min="1" step="1" value="1">
               </div>
             </div>
-            <div id="delayFields" class="field full">
-              <label>连点首击时机 <span class="hint">三个演练入口只差首击时间，先比较哪一档能稳定进入确认页。</span></label>
+            <div class="field full">
+              <label for="delayInput">首击延迟（毫秒）<span class="hint">两种模式的定时演练与正式任务共用此值。默认 0，只有确认需要推迟时再调整。</span></label>
               <div class="delay-row">
-                <button type="button" class="delay-option active" data-delay="0">T0 · 立即</button>
+                <input id="delayInput" type="number" min="0" max="2000" step="1" value="0" required>
+                <button type="button" class="delay-option active" data-delay="0">准点</button>
                 <button type="button" class="delay-option" data-delay="10">T0 + 10ms</button>
                 <button type="button" class="delay-option" data-delay="20">T0 + 20ms</button>
               </div>
+              <output id="schedule" class="hint schedule" aria-live="polite"></output>
             </div>
             <div class="field full">
               <label for="serial">设备序列号 <span class="hint">只连接一台手机时留空；连接多台时，从 check-device.bat 的结果中填写。</span></label>
@@ -150,20 +154,20 @@
             <div class="field full">
               <div class="check">
                 <input id="skipAttendee" type="checkbox" checked>
-                <label for="skipAttendee">观演人已在大麦 App 中预选<small>已预选时脚本不会再次打开观演人选择；取消后在下方填写姓名。</small></label>
+                <label for="skipAttendee">观演人已在大麦 App 中预选<small>请在手机上核对观演人和数量。取消勾选后，快速流程按列表顺序勾选，不核验姓名。</small></label>
               </div>
             </div>
             <div id="usersField" class="field full hidden">
-              <label for="users">观演人姓名 <span class="hint">每行一个姓名，必须与大麦 App 中已保存的姓名一致。</span></label>
-              <textarea id="users" placeholder="例如：\n杨新\n沈兵"></textarea>
+              <label for="users">观演人姓名 <span class="hint">每行一人，快速流程按非空行数勾选前几人。请务必先在手机上核对顺序。</span></label>
+              <textarea id="users" placeholder="每行一人，仅保存在本机"></textarea>
             </div>
           </div>
 
           <div class="actions">
-            <button id="runRehearsal" class="action" type="button">保存并启动演练</button>
-            <button id="runFormal" class="action formal" type="button" disabled>保存并正式提交</button>
+            <button id="runRehearsal" class="action" type="button" disabled>保存并启动演练</button>
+            <button id="runFormal" class="action formal" type="button" disabled>启动正式任务</button>
           </div>
-          <div class="notice">正式入口只提交订单，不会自动付款。正式按钮启用前，需要在下方状态区确认手机已连接，并勾选提交确认。</div>
+          <div class="notice">正式任务会尝试提交真实订单，付款由你完成。关闭网页不会取消任务。要取消等待，请在任务运行窗口按 Ctrl+C。</div>
           <div class="field full" style="margin-top:14px">
             <div class="check">
               <input id="confirmFormal" type="checkbox">
@@ -185,6 +189,7 @@
               <div class="status-item"><span class="status-label">正式任务状态</span><span id="formalStatus" class="status-value">检查中</span></div>
             </div>
             <div id="devices" class="device">正在读取手机连接状态…</div>
+            <div id="activeTarget" class="hint schedule"></div>
           </div>
         </section>
         <section class="panel">
@@ -198,6 +203,7 @@
             <a href="docs/android-usb-debugging.md" target="_blank">开发者选项与 USB 调试</a>
             <a href="docs/configuration.md" target="_blank">配置字段说明</a>
             <a href="docs/pre-sale-checklist.md" target="_blank">开售前检查清单</a>
+            <a href="docs/troubleshooting.md" target="_blank">时间偏差与预选失效排查</a>
           </div>
         </section>
         <section class="panel">
@@ -210,7 +216,7 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    const state = { mode: 'preselected', delay: 0, status: null };
+    const state = { mode: 'preselected', status: null, starting: false };
     const $ = (id) => document.getElementById(id);
     const modeButtons = [...document.querySelectorAll('[data-mode]')];
     const delayButtons = [...document.querySelectorAll('[data-delay]')];
@@ -227,19 +233,41 @@
       state.mode = mode;
       modeButtons.forEach(button => button.classList.toggle('active', button.dataset.mode === mode));
       $('indexFields').classList.toggle('hidden', mode !== 'extra');
-      $('delayFields').classList.toggle('hidden', mode !== 'preselected');
+      settingsChanged();
+    }
+
+    function settingsChanged() {
+      $('confirmFormal').checked = false;
+      const delay = $('delayInput').valueAsNumber;
+      const valid = $('delayInput').validity.valid;
+      delayButtons.forEach(button => {
+        const active = valid && delay === Number(button.dataset.delay);
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      const value = $('sellStart').value;
+      let message = '立即演练不使用首击延迟。';
+      if (!valid) {
+        message = '请填写 0 至 2000 之间的整数。';
+      } else if (value) {
+        // Keep the entered civil time in Beijing, regardless of the browser zone.
+        const target = new Date(Date.parse(value + 'Z') + delay);
+        message = '计划首击（北京时间） ' + target.toISOString().slice(0, 23).replace('T', ' ');
+      }
+      $('schedule').textContent = message;
+      if (state.status) renderStatus(state.status);
     }
 
     function selectedAction(formal = false) {
       if (state.mode === 'extra') return formal ? 'extra-formal' : 'extra-rehearsal';
-      if (formal) return 'preselected-formal';
-      return state.delay === 10 ? 'preselected-t10' : state.delay === 20 ? 'preselected-t20' : 'preselected-rehearsal';
+      return formal ? 'preselected-formal' : 'preselected-rehearsal';
     }
 
     function payload(action) {
       return {
         action,
         sell_start_time: $('sellStart').value,
+        cta_first_tap_delay_ms: $('delayInput').value,
         serial: $('serial').value,
         session_index: $('sessionIndex').value,
         price_index: $('priceIndex').value,
@@ -257,22 +285,29 @@
 
     function renderStatus(data) {
       state.status = data;
-      $('liveDot').classList.toggle('ok', data.venv && data.devices.length > 0);
-      $('liveText').textContent = data.running ? '任务运行中' : (data.devices.length ? '手机已连接' : '等待手机连接');
+      const devices = data.devices.filter(d => d.state === 'device');
+      const serial = $('serial').value.trim();
+      const matched = serial ? devices.some(d => d.serial === serial) : devices.length === 1;
+      const rehearsalReady = data.venv && matched;
+      $('liveDot').classList.toggle('ok', rehearsalReady);
+      $('liveText').textContent = data.running ? '任务运行中' : (matched ? '手机已连接' : '等待选择或授权手机');
       setStatusValue('pythonStatus', data.python, true);
       setStatusValue('venvStatus', data.venv ? '已就绪' : '未安装', data.venv, !data.venv);
-      setStatusValue('adbStatus', data.devices.length ? '已连接' : (data.adb ? '无设备' : '未找到'), data.devices.length > 0, !data.devices.length);
-      const rehearsalReady = data.venv && data.devices.length > 0;
+      setStatusValue('adbStatus', devices.length ? '已连接' : (data.adb ? '无可用设备' : '未找到'), devices.length > 0, !devices.length);
+      const isFormal = data.running && data.process_action?.endsWith('-formal');
       setStatusValue(
         'runStatus',
-        data.running ? '进行中' : (rehearsalReady ? '可以开始' : '等待环境'),
-        rehearsalReady || data.running,
-        !rehearsalReady && !data.running,
+        isFormal ? '正式任务占用' : data.running ? '进行中' : (rehearsalReady ? '可以开始' : '等待环境'),
+        !isFormal && (rehearsalReady || data.running),
+        isFormal || (!rehearsalReady && !data.running),
       );
       const savedFormal = data.formal_status || { label: '未设置时间', kind: 'warn' };
       const formal = savedFormal.kind === 'good' || !$('sellStart').value
         ? savedFormal
-        : { label: '程序未就绪', kind: 'danger' };
+        : { label: '正式任务未运行', kind: 'warn' };
+      $('activeTarget').textContent = formal.target
+        ? '运行中首击目标（北京时间） ' + formal.target.slice(0, 23).replace('T', ' ')
+        : '';
       setStatusValue(
         'formalStatus',
         formal.label,
@@ -290,8 +325,9 @@
       }).join('');
       const lines = [...(data.events || []), ...(data.log || [])];
       $('log').textContent = lines.length ? lines.slice(-60).join('\n') : '等待运行…';
-      $('runFormal').disabled = !($('confirmFormal').checked && !data.running);
-      $('runRehearsal').disabled = data.running;
+      const available = rehearsalReady && !data.running && !state.starting && $('delayInput').validity.valid;
+      $('runFormal').disabled = !(available && $('sellStart').value && $('confirmFormal').checked);
+      $('runRehearsal').disabled = !available;
     }
 
     function escapeHtml(value) {
@@ -305,6 +341,8 @@
       } catch (error) {
         $('liveText').textContent = '控制台未连接';
         $('liveDot').classList.remove('ok');
+        state.status = null;
+        $('runFormal').disabled = $('runRehearsal').disabled = true;
       }
     }
 
@@ -315,32 +353,35 @@
         return;
       }
       const button = formal ? $('runFormal') : $('runRehearsal');
-      button.disabled = true;
+      state.starting = true;
+      $('runFormal').disabled = $('runRehearsal').disabled = true;
       button.textContent = '正在保存并启动…';
       try {
         const response = await fetch('/api/run', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload(action)) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || '启动失败');
         showToast(`${result.label} 已启动。手机保持前台，等待脚本完成。`);
-        await refresh();
+        $('confirmFormal').checked = false;
       } catch (error) {
         showToast(error.message, true);
       } finally {
-        button.textContent = formal ? '保存并正式提交' : '保存并启动演练';
+        state.starting = false;
+        button.textContent = formal ? '启动正式任务' : '保存并启动演练';
         await refresh();
       }
     }
 
     modeButtons.forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
     delayButtons.forEach(button => button.addEventListener('click', () => {
-      state.delay = Number(button.dataset.delay);
-      delayButtons.forEach(item => item.classList.toggle('active', item === button));
+      $('delayInput').value = button.dataset.delay;
+      settingsChanged();
     }));
     $('skipAttendee').addEventListener('change', event => $('usersField').classList.toggle('hidden', event.target.checked));
-    $('sellStart').addEventListener('input', refresh);
-    $('confirmFormal').addEventListener('change', refresh);
+    document.querySelectorAll('.field-grid input, .field-grid textarea').forEach(input => input.addEventListener('input', settingsChanged));
+    $('confirmFormal').addEventListener('change', () => { if (state.status) renderStatus(state.status); });
     $('runRehearsal').addEventListener('click', () => run(false));
     $('runFormal').addEventListener('click', () => run(true));
+    settingsChanged();
     refresh();
     setInterval(refresh, 1600);
   </script>

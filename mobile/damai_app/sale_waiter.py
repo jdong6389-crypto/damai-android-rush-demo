@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta
 
 from . import (
     SALE_READY_TEXTS,
@@ -22,8 +22,10 @@ from . import (
 
 try:
     from mobile.logger import log_event
+    from mobile.sale_clock import BEIJING, log_dispatch, sale_time, wait_until
 except ImportError:  # pragma: no cover
     from logger import log_event  # type: ignore[no-redef]
+    from sale_clock import BEIJING, log_dispatch, sale_time, wait_until
 
 try:
     from mobile.item_resolver import normalize_text
@@ -50,8 +52,10 @@ class SaleWaiterMixin:
             return False
         try:
             self._cached_hot_path_coords["detail_buy"] = coords
+            sent_at = time.time()
             self._click_coordinates(*coords, duration=25)
             self._sale_cta_click_dispatched = True
+            log_dispatch(logger, self._sale_dispatch_target, sent_at)
             return True
         except Exception as exc:  # pragma: no cover - device failures are logged
             logger.warning("开售 CTA 直点失败: %s", exc)
@@ -119,47 +123,30 @@ class SaleWaiterMixin:
         ``dispatch_cta=False`` 供详情页极速管道使用：只等待严格的开售
         时间门，不提前派发点击，让管道在目标时刻自行执行同一条热路径。
         """
+        self._sale_dispatch_target = None
         if self.config.sell_start_time is None:
             if self.config.wait_cta_ready_timeout_ms > 0:
                 logger.info("未配置 sell_start_time，已跳过 CTA 等待，直接开始执行")
             return
 
-        _tz_shanghai = timezone(timedelta(hours=8))
-        sell_time = datetime.fromisoformat(self.config.sell_start_time)
-        # Ensure timezone-aware
-        if sell_time.tzinfo is None:
-            sell_time = sell_time.replace(tzinfo=_tz_shanghai)
+        sell_time = sale_time(self.config.sell_start_time)
         cta_time = sell_time + timedelta(
             milliseconds=self.config.cta_first_tap_delay_ms
         )
-
-        now = datetime.now(tz=_tz_shanghai)
-        if now >= cta_time:
-            logger.info("首击时刻已过，跳过等待")
-            return
-
+        self._sale_dispatch_target = cta_time
+        logger.info(
+            "北京时间开售 %s，延迟 %d ms，首击目标 %s（使用电脑时钟）",
+            sell_time.isoformat(timespec="milliseconds"),
+            self.config.cta_first_tap_delay_ms,
+            cta_time.isoformat(timespec="milliseconds"),
+        )
         if not dispatch_cta:
-            sleep_seconds = (cta_time - now).total_seconds()
-            logger.info(
-                "定时门已启用，将等待至 %s 后进入极速抢票路径（首击偏移 %dms）",
-                self.config.sell_start_time,
-                self.config.cta_first_tap_delay_ms,
-            )
-            if sleep_seconds > 0:
-                time.sleep(sleep_seconds)
-            logger.info("已到达配置开售时间，进入极速抢票路径")
+            wait_until(cta_time)
             return
 
         lead_delta = timedelta(milliseconds=self.config.countdown_lead_ms)
         poll_start = sell_time - lead_delta
-        sleep_seconds = (poll_start - now).total_seconds()
-
-        if sleep_seconds > 0:
-            logger.info(
-                f"等待开售，将在 {self.config.sell_start_time} 前 "
-                f"{self.config.countdown_lead_ms}ms 开始轮询"
-            )
-            time.sleep(sleep_seconds)
+        wait_until(poll_start)
 
         # 交错轮询循环（issue #41）：每轮依次做「guard 文案读取（廉价）→ Canvas
         # 坐标兜底 → 页面结构多信号兜底」。旧实现先串行烧 guard.wait_until_safe
@@ -186,7 +173,7 @@ class SaleWaiterMixin:
                 canvas_coords = None
         loop_t0 = time.monotonic()
         while True:
-            now = datetime.now(tz=_tz_shanghai)
+            now = datetime.now(tz=BEIJING)
             if now >= deadline:
                 break
             polls += 1
@@ -194,7 +181,7 @@ class SaleWaiterMixin:
             # 严格定时门：配置 sell_start_time 时，任何 CTA 文案或结构信号都不能
             # 在首击偏移到达前放行。首击偏移用于测试 App 在开售时刻的重绘竞态。
             if now < cta_time:
-                time.sleep(0.02)
+                wait_until(cta_time)
                 continue
 
             # (0) Canvas 自绘 CTA 快路径（大麦 >=9.0.2x）：到点即按候选
@@ -214,8 +201,7 @@ class SaleWaiterMixin:
                 # 坐标意外丢失：放弃 Canvas 快路径，回落通用轮询兜底。
                 canvas_cta = False
 
-            # (1) v8.x 文案路径：读到安全购买文案立即返回（保留开售前文案翻转
-            #     即提前返回的能力，SAFE/BLOCKED 校验行为不变）。
+            # (1) 到达首击目标后，再检查可读的购买文案。
             text = guard.get_current_text() if guard is not None else None
             if text:
                 saw_cta_text = True

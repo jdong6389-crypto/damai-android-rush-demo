@@ -779,10 +779,12 @@ class DamaiBot(
             self._terminal_failure_reason = None
             self._last_run_outcome = None
             self._sale_cta_click_dispatched = False
+            self._sale_dispatch_target = None
             self._log_execution_mode()
             if (
                 initial_page_probe is None
                 and self.config.rush_mode
+                and not self.config.probe_only
             ):
                 activity = self._pipeline._current_focus_activity()
                 if "ProjectDetailActivity" in activity:
@@ -793,8 +795,16 @@ class DamaiBot(
                     page_probe = self.probe_current_page(fast=True)
             else:
                 page_probe = initial_page_probe or self.probe_current_page(fast=True)
+            if (
+                self.config.preselected_sku and not self.config.probe_only
+                and page_probe["state"] != "detail_page"
+            ):
+                self._set_terminal_failure("preselected_wrong_page")
+                logger.error("预约连点必须从演出详情页开始，已停止。请先核对手机页面。")
+                return False
             fast_hot_path = (
                 self.config.rush_mode
+                and not self.config.probe_only
                 and page_probe["state"] in {"detail_page", "sku_page"}
             )
             if fast_hot_path:
@@ -806,7 +816,11 @@ class DamaiBot(
                         # 定时极速模式先完成轻量预选，再只等待时钟；不能让
                         # sale_waiter 提前点击 CTA，也不能让热路径绕过时间门。
                         self._prepare_detail_page_hot_path()
+                        if self.config.preselected_sku:
+                            self._pipeline.prepare_preselected_fixed_point()
                         self.wait_for_sale_start(dispatch_cta=False)
+                        # The pipeline timeout covers page transitions, not the wait.
+                        start_time = time.time()
                     if self._has_warm_pipeline_coords():
                         # Warm pipeline: blind shell clicks + concurrent polling.
                         pipeline_result = self._run_warm_validation_pipeline(start_time)
@@ -822,7 +836,8 @@ class DamaiBot(
                     # The hot path intentionally has no legacy fallback. A
                     # failed fast attempt must remain visible instead of being
                     # masked by a slower duplicate purchase flow.
-                    self._set_terminal_failure("fast_path_failed")
+                    if not self._terminal_failure_reason:
+                        self._set_terminal_failure("fast_path_failed")
                     logger.error(
                         "新热路径失败，已停止；旧购票流程未执行"
                     )
@@ -1173,6 +1188,8 @@ class DamaiBot(
 
         except Exception as e:
             logger.error(f"抢票过程发生错误: {e}")
+            if self.config.preselected_sku and not self._terminal_failure_reason:
+                self._set_terminal_failure("preselected_interrupted")
             try:
                 from .recovery_strategies import capture_failure_artifacts
 

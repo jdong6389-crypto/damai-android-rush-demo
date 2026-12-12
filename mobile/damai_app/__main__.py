@@ -16,9 +16,11 @@ import time
 from datetime import datetime
 
 try:
-    from mobile.config import CONFIG_OVERRIDE_ENV_VAR, SERIAL_OVERRIDE_ENV_VAR
+    from mobile.config import CONFIG_OVERRIDE_ENV_VAR, SERIAL_OVERRIDE_ENV_VAR, Config
+    from mobile.sale_clock import validate_schedule
 except ImportError:  # pragma: no cover — `python -m damai_app`（cwd=mobile/）模式
-    from config import CONFIG_OVERRIDE_ENV_VAR, SERIAL_OVERRIDE_ENV_VAR  # type: ignore[no-redef]
+    from config import CONFIG_OVERRIDE_ENV_VAR, SERIAL_OVERRIDE_ENV_VAR, Config  # type: ignore[no-redef]
+    from sale_clock import validate_schedule
 
 from . import DamaiBot, logger
 from .run_report import (
@@ -97,7 +99,10 @@ def main(argv=None) -> int:
     terminal_reason = None
     try:
         try:
-            bot = DamaiBot()
+            config = Config.load_config()
+            if not config.probe_only:
+                validate_schedule(config.sell_start_time, config.if_commit_order)
+            bot = DamaiBot(config=config)
         except KeyboardInterrupt:
             exit_code, outcome = EXIT_INTERRUPTED, "interrupted"
             terminal_reason = "keyboard_interrupt"

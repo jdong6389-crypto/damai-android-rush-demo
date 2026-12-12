@@ -1,44 +1,29 @@
 # 配置说明
 
-推荐双击 `start-console.bat`，在页面中填写少量信息。控制台会根据模板生成本地配置，其他字段保持默认。脚本默认要求你手动停在大麦详情页，所以不需要填写演出名称、城市、日期或票档文字。
+普通使用只需双击 `start-console.bat`，填写设置并启动。控制台会按公开模板重新生成对应配置。手动编辑过的同名文件可能被覆盖。运行期间控制台禁止保存或再次启动。
 
-只有你主动把 `auto_navigate` 改成 `true`，才需要另外补搜索用的演出信息。
+## 手动运行 BAT
 
-## 额外选择型
+仅在不使用控制台时，复制 `config/` 下对应的 `.jsonc.example` 文件，去掉末尾的 `.example`，再编辑副本。真实配置只保存在本机。
 
-控制台选择“额外选择型”。直接运行 BAT 时使用 `rehearsal.jsonc.example` 和 `formal.jsonc.example`。
+| 模式 | 本机配置文件 | 启动入口 |
+| --- | --- | --- |
+| 额外选择型演练 | `rehearsal.jsonc` | `start.bat` |
+| 额外选择型正式 | `formal.jsonc` | `start-formal.bat` |
+| 预约连点型演练 | `preselected-rehearsal.jsonc` | `start-preselected.bat` |
+| 预约连点型正式 | `preselected-formal.jsonc` | `start-preselected-formal.bat` |
 
-只改：
+## 时间和提交
 
-1. `sell_start_time`：开售时间，例如 `2026-08-16T10:18:00+08:00`。
-2. `session_index`：场次编号；按页面横向从左到右数，第一项填 `1`。没有场次页填 `null`。
-3. `price_index`：票档编号；按页面横向从左到右数，第一项填 `1`。
+- `sell_start_time` 使用带时区的 ISO 时间，格式为 `YYYY-MM-DDTHH:MM:SS+08:00`。四份模板默认均为 `null`。演练留空会立即执行。正式任务必须填未来时间，已过的时间会被拒绝。
+- `cta_first_tap_delay_ms` 是开售后推迟首击的毫秒数，默认 `0`。控制台支持 `0–2000` 的整数，预设可直接填入 `0`、`10`、`20`。留空时间时此值不起作用。
+- 直接运行预约演练的 `start-preselected.bat`、`start-preselected-t10.bat`、`start-preselected-t20.bat`，会分别临时覆盖延迟为 `0`、`10`、`20`。自定义其他延迟请使用控制台。直接运行正式 BAT 时核对正式文件的延迟与环境变量 `HATICKETS_CTA_FIRST_TAP_DELAY_MS`。
+- `if_commit_order` 决定是否尝试提交订单。演练模板为 `false`，正式模板为 `true`。直接运行 BAT 时请核对实际文件内容，切勿只看文件名。
 
-如果 App 已经预选观演人，保持模板中的 `skip_attendee_selection: true` 和 `users: []`。没有预选观演人时，改成 `false`，再把姓名放进 `users`。
+## 页面与人员
 
-## 连点型
-
-控制台选择“预约连点型”。直接运行 BAT 时使用 `preselected-rehearsal.jsonc.example` 和 `preselected-formal.jsonc.example`。
-
-通常只改 `sell_start_time`。预约已经锁定场次、票档、观演人和数量，保持：
-
-```jsonc
-"preselected_sku": true,
-"skip_attendee_selection": true,
-"skip_quantity_adjustment": true
-```
-
-`session_index`、`price_index` 在连点型中不会参与开售后的点击。
-
-## 三个连点时间
-
-连点型的三个演练入口分别对应 T0、T0+10ms、T0+20ms。手机页面不会完整暴露购票状态，当前版本无法保证用代码及时读到“预约”变成“购票”的瞬间，所以先提供三档时间方案。后续版本会继续实验间隔参数；使用者只需比较哪个入口能稳定进入购票页。
-
-正式配置中的 `cta_first_tap_delay_ms` 填选中的 `0`、`10` 或 `20`。演练入口会临时覆盖这个值，不会改写文件。
-
-## 只需要记住
-
-- 一台手机：`serial` 不动。
-- 定时抢票：改 `sell_start_time`。
-- 额外选择型：再改两个编号，横向从左到右、从 `1` 开始。
-- 正式运行：使用 `formal` 模板和正式 `.bat`，只提交订单，不支付。
+- `preselected_sku: true` 沿用 App 预选，不使用场次和票档顺序，也不在失效后自动换档。
+- `preselected_sku: false` 按页面位置选票。`session_index` 和 `price_index` 分别从 `1` 开始，缺货但仍显示的卡片也要计入。没有场次选择时，`session_index` 填 `null`。
+- `skip_attendee_selection: true` 和 `skip_quantity_adjustment: true` 沿用手机上的观演人和票数。若关闭观演人预选，快速流程按 `users` 人数顺序勾选，请在手机上核对实际名单。
+- `serial` 在只连接一台设备时可填 `null`。连接多台设备时用 `check-device.bat` 查看序列号。
+- 默认 `auto_navigate: false`。请先在手机上登录并打开目标演出详情页，不需要在文件中写入演出关键词。

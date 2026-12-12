@@ -38,6 +38,8 @@ htmlcov/
 .pytest_cache/
 
 # Real config files (use *.example as template)
+config/*.jsonc
+config/*.jsonc.console-check
 config/rehearsal.jsonc
 config/formal.jsonc
 config/preselected-rehearsal.jsonc

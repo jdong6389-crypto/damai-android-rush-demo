@@ -9,8 +9,9 @@
   "skip_attendee_selection": true,
   "skip_quantity_adjustment": true,
   "auto_navigate": false,
-  // 只改这一项：例如 2026-08-16T10:18:00+08:00。
-  "sell_start_time": "2026-08-16T10:18:00+08:00",
+  // 正式启动前必填未来的北京时间，格式为 YYYY-MM-DDTHH:MM:SS+08:00。
+  "sell_start_time": null,
+  // 在开售时间之后延迟的毫秒数。默认 0，不用于自动校时。
   "cta_first_tap_delay_ms": 0,
   "rush_mode": true,
   "rush_skip_price_dump": true,

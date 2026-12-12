@@ -1,14 +1,40 @@
 # Damai Android Rush Demo - Development Log
 
 ## Current Status
-- **Version**: V0.3
+- **Version**: V1.2
 - **Positioning**: Minimal Android UIAutomator2 example with two practical purchase paths.
-- **Completed**: Android-only core, one-based left-to-right session/ticket-tier path, reservation-ready direct-tap path, T0/T0+10ms/T0+20ms rehearsal launchers, minimal templates, USB debugging guide, operational docs and a local control console.
-- **Open**: App UI identifiers, reservation state and card ordering must be verified against each event before a formal run.
+- **Completed**: Shared scheduling for the console and runner, millisecond dispatch logs, bounded reservation taps, selection failure diagnostics, and updated setup and troubleshooting guides.
+- **Open**: This revision has not been run or tested. Timing and page transitions depend on the local clock, device and event layout.
 
 ---
 
 ## Version History
+
+### V1.2 - 2026-12-12
+**Design Decisions**
+- Measure when the computer sends the first command. Leave the default delay at zero because second-resolution logs cannot establish a one-second clock error.
+- Preserve the user's selection. Inspect the saved hierarchy after failure and distinguish a zero amount from an explicit unavailability message in the purchase area.
+- Re-read ticket cards even when detail coordinates are cached. Stop if the requested position is unavailable.
+
+**Progress**
+- [x] Apply the console delay to both scheduled rehearsals and formal runs. Track the Python runner directly.
+- [x] Remove dated defaults from the public templates. Require a future sale time for formal launches.
+- [x] Update README, console labels, setup, configuration and failure guidance.
+- [ ] Runtime behavior and device compatibility remain unverified in this revision.
+
+### V1.1 - 2026-08-03
+**Verification**:
+- [x] On the connected Xiaomi 15 Pro (1080x2400), one raw tap at `(810, 2208)` successfully hit the reservation-ready second-page button.
+- [x] The standalone BAT probe confirmed the fixed point without XML/button-coordinate lookup.
+
+### V1.0 - 2026-08-03
+**Design Decisions**:
+- Reservation-ready mode no longer locates the SKU purchase button at runtime. It taps the same fixed lower-right screen point and retries only while the expected Activity/confirmation state is absent, without XML/button-bound coordinate lookup.
+
+**Progress**:
+- [x] Split the fixed-point reservation path from the index-based session/ticket-tier path.
+- [x] Keep the existing dynamic XML/index logic only for the extra-selection path.
+- [ ] Rehearse the fixed point on the target phone before a formal run.
 
 ### V0.8 - 2026-07-31
 **Design Decisions**:

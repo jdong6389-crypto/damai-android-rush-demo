@@ -21,7 +21,7 @@ if errorlevel 1 goto :failed
 if errorlevel 1 goto :failed
 
 echo.
-echo Setup complete. Connect the Android phone, then copy a config template.
+echo Setup complete. Connect your Android phone and open start-console.bat.
 pause
 exit /b 0
 

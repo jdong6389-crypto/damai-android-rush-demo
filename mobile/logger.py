@@ -42,9 +42,9 @@ class _ShanghaiFormatter(logging.Formatter):
         self, record: logging.LogRecord, datefmt: Optional[str] = None
     ) -> str:
         dt = datetime.fromtimestamp(record.created, tz=_TZ_SHANGHAI)
-        if datefmt:
+        if datefmt and datefmt != _DATE_FORMAT:
             return dt.strftime(datefmt)
-        return dt.strftime(_DATE_FORMAT)
+        return dt.strftime(_DATE_FORMAT) + f".{dt.microsecond // 1000:03d}"
 
 
 class _ShanghaiColorFormatter(_ShanghaiFormatter):

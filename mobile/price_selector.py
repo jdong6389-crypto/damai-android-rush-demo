@@ -42,7 +42,21 @@ _PRICE_UNAVAILABLE_TAGS = {
     "已售罄",
     "不可选",
     "暂不可售",
+    "已售完",
 }
+
+
+def card_unavailable(card) -> bool:
+    """Inspect only the requested card, never a sold-out sibling."""
+    return (
+        card.get("enabled") == "false"
+        or card.get("clickable") != "true"
+        or any(
+            node.get(attr, "").strip() in _PRICE_UNAVAILABLE_TAGS
+            for node in card.iter()
+            for attr in ("text", "content-desc")
+        )
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +312,7 @@ class PriceSelector:
         bot = self._bot
         if bot._using_u2():
             result = self._get_price_coords_from_xml(xml_root)
-            if result is not None:
+            if result is not None or bot._terminal_failure_reason:
                 return result
             # Retry once after short wait (cards may still be loading)
             if xml_root is not None:
@@ -353,11 +367,12 @@ class PriceSelector:
         for container_id in container_ids:
             for node in xml_root.iter("node"):
                 if node.get("resource-id") == container_id:
+                    # Keep disabled cards in the count, or a sold-out first
+                    # tier silently shifts all the subsequent price indexes.
                     cards = [
                         child
                         for child in node
                         if child.get("class") == "android.widget.FrameLayout"
-                        and child.get("clickable") == "true"
                     ]
                     if not cards:
                         continue
@@ -365,10 +380,15 @@ class PriceSelector:
                     if not (0 <= price_position < len(cards)):
                         logger.debug(
                             f"price_index={self._config.price_index} 超出 {container_id} "
-                            f"中的 {len(cards)} 个可点击卡片"
+                            f"中的 {len(cards)} 个卡片"
                         )
                         continue
-                    bounds = bot._parse_bounds(cards[price_position].get("bounds", ""))
+                    card = cards[price_position]
+                    if card_unavailable(card):
+                        logger.error("第 %d 个票档不可选，停止操作，不递补其他票档", self._config.price_index)
+                        bot._set_terminal_failure("price_unavailable")
+                        return None
+                    bounds = bot._parse_bounds(card.get("bounds", ""))
                     if bounds:
                         left, top, right, bottom = bounds
                         return ((left + right) // 2, (top + bottom) // 2)
